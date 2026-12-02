@@ -283,6 +283,21 @@ body.world #back.on{display:block;top:auto}
 <script>
 (() => {
 'use strict';
+
+const dataCache = new Map();
+async function loadData(path) {
+  if (dataCache.has(path)) return dataCache.get(path);
+  const p = (async () => {
+    const r = await fetch(path);
+    if (!r.ok) throw new Error('HTTP ' + r.status + ' for ' + path);
+    return r;
+  })();
+  dataCache.set(path, p);
+  return p;
+}
+async function loadJSON(path) { return (await (await loadData(path)).json()); }
+async function loadB64(path) { return (await (await loadData(path)).text()).trim(); }
+
 /* ==========================================================================
    Oroboro Relational Twin v2 — Adaptive Twin  (SPECULATIVE DEMO)
    One visible chat window. The Architect panel (orb, top-right, or /system)
@@ -905,7 +920,8 @@ QUICK.forEach((q) => $('#quick').append(h('button', { type: 'button', text: q, o
    Progress is tracked per chapter; when the last chapter is read the twin
    “turns its answer into me”: synthesizes its findings in the persona voice.
    ========================================================================== */
-let QD = null; (async () => { try { QD = await (await fetch('data/questData.json')).json(); } catch(e) { console.warn('questData', e); } })();
+let QD = null;
+const QD_READY = (async () => { try { QD = await loadJSON('data/questData.json'); } catch(e) { console.warn('questData', e); } })();
 const Q = Object.assign({ status: 'new', read: {}, answered: false, announced: false, started: 0, finished: 0, answer: '' }, store.get(K.quest, {}));
 const saveQ = () => store.set(K.quest, Q);
 const qDone = () => (QD ? QD.chapters.filter((c) => Q.read[c.id]).length : 0);
@@ -998,14 +1014,14 @@ $('#qAns').onclick = () => { closeArch(); questAnswer(false); }; $('#qReset').on
    is only visible in the architect panel. Part of the twin's internal quest.
    ========================================================================== */
 const BG = { man: null, raw: null, txt: {}, ready: false, err: '' };
-(async () => { try { BG.man = await (await fetch('data/bgManifest.json')).json(); } catch(e) { BG.err = String(e); } })();
+const BG_MAN_READY = (async () => { try { BG.man = await loadJSON('data/bgManifest.json'); } catch(e) { BG.err = String(e); } })();
 const R = Object.assign({ done: {}, pos: {}, chunks: 0, started: 0, finished: 0 }, store.get(K.roam, {}));
 const saveR = () => store.set(K.roam, R);
 async function bgLoad() {
   if (BG.raw || !BG.man) return;
   try {
     if (!('DecompressionStream' in window)) throw new Error('this browser lacks DecompressionStream (iOS 16.4+ needed)');
-    const b64 = (await (await fetch('data/bgData.b64')).text()).trim();
+    const b64 = await loadB64('data/bgData.b64');
     const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
     BG.raw = new Uint8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); BG.ready = true;
   } catch (e) { BG.err = errNote(e); }
@@ -1246,7 +1262,7 @@ async function gunz(u8) { return new Uint8Array(await new Response(new Blob([u8]
 async function packBytes(p) {
   if (W.packs.has(p)) { const v = W.packs.get(p); W.lru = W.lru.filter((x) => x !== p); W.lru.push(p); return v; }
   const pr = (async () => {
-  const b64 = (await (await fetch('data/wPk' + p + '.b64')).text()).trim();
+  const b64 = await loadB64('data/wPk' + p + '.b64');
   return gunz(u8of(b64));
 })(); W.packs.set(p, pr); W.lru.push(p);
   while (W.lru.length > (coarseW ? 4 : 8)) W.packs.delete(W.lru.shift());
@@ -1733,7 +1749,7 @@ async function worldInit() {
   requestAnimationFrame(wframe);
   try {
     if (!('DecompressionStream' in window)) throw new Error('this browser lacks DecompressionStream (iOS 16.4+ / Chrome 80+ needed)');
-    const manB64 = (await (await fetch('data/wMan.b64')).text()).trim();
+    const manB64 = await loadB64('data/wMan.b64');
 W.man = JSON.parse(TD.decode(await gunz(u8of(manB64)))); layout();
     if (WS.built !== W.man.built) { WS.built = W.man.built; WS.visited = ''; WS.off = {}; WS.links = []; WS.agents = null; WS.qf = {}; }
     if (WS.visited) { try { const v = u8of(WS.visited); if (v.length === W.F) W.vis.set(v); } catch (e) { /* fresh */ } }
