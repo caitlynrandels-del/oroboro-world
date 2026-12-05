@@ -1,2 +1,2 @@
 # oroboro-world
-Oroboro World — everything, live (speculative). Single-file HTML app.
+Oroboro World — everything, live. Single-file HTML app.
